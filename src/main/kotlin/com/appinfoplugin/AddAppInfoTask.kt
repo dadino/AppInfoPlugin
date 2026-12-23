@@ -8,9 +8,11 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 
 
+@DisableCachingByDefault(because = "Writing a small JSON file is cheaper than using the build cache")
 abstract class AddAppInfoTask : DefaultTask() {
 
     @get:Input
@@ -40,7 +42,7 @@ abstract class AddAppInfoTask : DefaultTask() {
         )
 
         val json = jsonEncoder.encodeToString(appInfo)
-        println("${AppInfoPlugin.TAG} -> Generated JSON: \n$json")
+        logger.info("${AppInfoPlugin.TAG} -> Generated JSON: \n$json")
 
         val jsonFile = File(outputDir.asFile.get(), "app_info.json")
         jsonFile.parentFile.mkdirs()

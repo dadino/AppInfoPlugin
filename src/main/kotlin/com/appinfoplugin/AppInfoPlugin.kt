@@ -9,14 +9,22 @@ import java.util.Locale
 class AppInfoPlugin : Plugin<Project> {
 
     override fun apply(project: Project) {
-        val androidComponents =
-            project.extensions.findByType(ApplicationAndroidComponentsExtension::class.java)
-        val applicationExtension = project.extensions.findByType(ApplicationExtension::class.java)
-
-        if (androidComponents == null || applicationExtension == null) {
-            project.logger.warn("AppInfoPlugin requires the Android Application plugin to be applied.")
-            return
+        // Works regardless of the order in which the two plugins are applied
+        project.pluginManager.withPlugin(ANDROID_APPLICATION_PLUGIN_ID) {
+            configureVariants(project)
         }
+
+        project.afterEvaluate {
+            if (!pluginManager.hasPlugin(ANDROID_APPLICATION_PLUGIN_ID)) {
+                logger.warn("AppInfoPlugin requires the Android Application plugin to be applied.")
+            }
+        }
+    }
+
+    private fun configureVariants(project: Project) {
+        val androidComponents =
+            project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+        val applicationExtension = project.extensions.getByType(ApplicationExtension::class.java)
 
         // Use the new Variant API
         androidComponents.onVariants(
@@ -61,10 +69,17 @@ class AppInfoPlugin : Plugin<Project> {
                     relevantSourceSetNames.forEach { name ->
                         val sourceSet = applicationExtension.sourceSets.findByName(name.toString())
                         if (sourceSet != null) {
-                            searchDirs.from(sourceSet.assets.directories)
-                            searchDirs.from(sourceSet.res.directories)
-                            searchDirs.from(sourceSet.java.directories)
-                            searchDirs.from(sourceSet.kotlin.directories)
+                            val directories = sourceSet.assets.directories +
+                                    sourceSet.res.directories +
+                                    sourceSet.java.directories +
+                                    sourceSet.kotlin.directories
+
+                            // Track only the icons, so other source changes don't re-run the task
+                            directories.forEach { directory ->
+                                iconCandidates.from(project.fileTree(directory) {
+                                    include("**/${AddAppIconTask.APP_ICON_NAME}")
+                                })
+                            }
                         }
                     }
                 }
@@ -83,6 +98,7 @@ class AppInfoPlugin : Plugin<Project> {
 
     companion object {
         internal const val TAG = "AppInfoPlugin"
+        private const val ANDROID_APPLICATION_PLUGIN_ID = "com.android.application"
     }
 }
 

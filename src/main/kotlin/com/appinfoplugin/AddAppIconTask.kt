@@ -3,54 +3,53 @@ package com.appinfoplugin
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.tasks.IgnoreEmptyDirectories
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
-import java.io.File
+import org.gradle.work.DisableCachingByDefault
+import javax.inject.Inject
 
 
+@DisableCachingByDefault(because = "Copying a single file is cheaper than using the build cache")
 abstract class AddAppIconTask : DefaultTask() {
 
+    /**
+     * Every [APP_ICON_NAME] in the variant's source sets, highest priority first.
+     *
+     * Absolute paths matter: icons in different source sets can share the same relative path, and
+     * which one is picked depends on the source set it belongs to.
+     */
     @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val searchDirs: ConfigurableFileCollection
+    @get:IgnoreEmptyDirectories
+    @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    abstract val iconCandidates: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    @get:Inject
+    protected abstract val fileSystemOperations: FileSystemOperations
+
     @TaskAction
     fun addAppIcon() {
-        var foundIcon: File? = null
+        val outputDirectory = outputDir.get().asFile
 
-        for (dir in searchDirs.files) {
-            foundIcon = searchForAppIcon(dir)
-            if (foundIcon != null) break
+        // Remove any icon left by a previous run, so a deleted icon isn't packaged
+        fileSystemOperations.delete { delete(outputDirectory) }
+        outputDirectory.mkdirs()
+
+        val icon = iconCandidates.files.firstOrNull()
+        if (icon == null) {
+            logger.lifecycle("${AppInfoPlugin.TAG} -> No $APP_ICON_NAME found in source directories.")
+            return
         }
 
-        if (foundIcon != null) {
-            println("${AppInfoPlugin.TAG} -> Found appIcon at: ${foundIcon.absolutePath}")
-            val destFile = File(outputDir.asFile.get(), APP_ICON_NAME)
-            destFile.parentFile.mkdirs()
-            foundIcon.copyTo(destFile, overwrite = true)
-        } else {
-            println("${AppInfoPlugin.TAG} -> No $APP_ICON_NAME found in source directories.")
-        }
-    }
-
-    private fun searchForAppIcon(directory: File): File? {
-        if (!directory.exists() || !directory.isDirectory) return null
-
-        directory.listFiles()?.forEach { file ->
-            if (file.isDirectory) {
-                val found = searchForAppIcon(file)
-                if (found != null) return found
-            } else if (file.name == APP_ICON_NAME) {
-                return file
-            }
-        }
-        return null
+        logger.info("${AppInfoPlugin.TAG} -> Found appIcon at: ${icon.absolutePath}")
+        icon.copyTo(outputDirectory.resolve(APP_ICON_NAME))
     }
 
     companion object {

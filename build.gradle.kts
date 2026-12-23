@@ -9,7 +9,7 @@ plugins {
 
 ext {
     set("PUBLISH_GROUP_ID", "io.github.dadino.appinfoplugin")
-    set("PUBLISH_VERSION", "3.0.0")
+    set("PUBLISH_VERSION", "4.0.0")
     set("PUBLISH_ARTIFACT_ID", "plugin")
 }
 
@@ -28,9 +28,18 @@ gradlePlugin {
 group = "com.appinfoplugin"
 version = ext.properties["PUBLISH_VERSION"]!!
 
+kotlin {
+    // Gradle 9 runs on Java 17+, so don't require anything newer from consumers
+    jvmToolchain(17)
+}
+
 java {
     // withJavadocJar()
     withSourcesJar()
+}
+
+tasks.validatePlugins {
+    enableStricterValidation.set(true)
 }
 
 repositories {
